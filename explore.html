@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coffee Archive Explorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300;1,400&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+:root {
+  --bg: #f4f4f4;
+  --surface: #ebebeb;
+  --surface-hover: #d5d5d5;
+  --text-primary: #000000;
+  --text-secondary: #454545;
+  --text-accent: #3d3530;
+  --accent: #1186c1;
+  --accent-light: #00aaff;
+  --border: rgba(26,24,20,0.10);
+  --border-strong: rgba(26,24,20,0.22);
+  --font-display: 'Plus Jakarta Sans', sans-serif;
+  --font-body: 'DM Sans', sans-serif;
+  --ease-out: cubic-bezier(0.16,1,0.3,1);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 16px; }
+body {
+  font-family: var(--font-body);
+  background: var(--bg);
+  color: var(--text-primary);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 2px; }
+
+/* ── drop screen ── */
+#drop-screen {
+  position: fixed; inset: 0; background: var(--bg);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  z-index: 100; gap: 0;
+}
+#drop-zone {
+  text-align: center; padding: 4rem 5rem;
+  border: 1px dashed var(--border-strong); border-radius: 2px;
+  cursor: pointer; transition: background 0.2s var(--ease-out);
+}
+#drop-zone:hover, #drop-zone.over { background: var(--surface); }
+#drop-zone h1 {
+  font-family: var(--font-display); font-size: 1.5rem; font-weight: 600;
+  letter-spacing: -0.01em; margin-bottom: 0.4rem;
+}
+#drop-zone p { font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 1.5rem; }
+#drop-zone .hint { font-size: 0.72rem; color: var(--border-strong); margin-top: 1rem; letter-spacing: 0.04em; }
+#file-input { display: none; }
+.btn {
+  display: inline-block; padding: 0.5rem 1.25rem;
+  background: var(--text-primary); color: var(--bg);
+  font-family: var(--font-body); font-size: 0.8rem; font-weight: 500;
+  letter-spacing: 0.04em; cursor: pointer; border: none;
+  transition: opacity 0.2s;
+}
+.btn:hover { opacity: 0.75; }
+
+#app { display: none; height: 100vh; flex-direction: column; }
+#app.visible { display: flex; }
+
+/* ── topbar ── */
+#topbar {
+  display: flex; align-items: center; gap: 1.5rem; padding: 0 1.5rem;
+  height: 48px; background: var(--bg); border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+#topbar .wordmark {
+  font-family: var(--font-display); font-size: 0.8rem; font-weight: 700;
+  letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-primary);
+}
+#topbar .result-count { font-size: 0.75rem; color: var(--text-secondary); }
+#topbar .views { display: flex; gap: 0; margin-left: auto; }
+.view-btn {
+  padding: 0.3rem 0.9rem; border: 1px solid var(--border); border-left: none;
+  background: none; font-family: var(--font-body); font-size: 0.75rem;
+  cursor: pointer; color: var(--text-secondary); transition: all 0.15s;
+  letter-spacing: 0.02em;
+}
+.view-btn:first-child { border-left: 1px solid var(--border); }
+.view-btn.active { background: var(--text-primary); color: var(--bg); border-color: var(--text-primary); }
+.view-btn:not(:first-child).active { border-left-color: var(--text-primary); }
+
+/* ── layout ── */
+#main { display: flex; flex: 1; overflow: hidden; }
+
+/* ── sidebar ── */
+#sidebar {
+  width: 210px; flex-shrink: 0; border-right: 1px solid var(--border);
+  background: var(--bg); overflow-y: auto; padding: 1.25rem 1rem;
+}
+.filter-section { margin-bottom: 1.5rem; }
+.filter-label {
+  font-size: 0.65rem; font-weight: 600; letter-spacing: 0.1em;
+  text-transform: uppercase; color: var(--text-secondary);
+  margin-bottom: 0.6rem; display: block;
+}
+.filter-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.chip {
+  font-size: 0.72rem; font-family: var(--font-body); padding: 0.2rem 0.6rem;
+  border: 1px solid var(--border-strong); background: none; cursor: pointer;
+  color: var(--text-secondary); transition: all 0.12s; white-space: nowrap;
+}
+.chip:hover { color: var(--text-primary); border-color: var(--text-primary); }
+.chip.active { background: var(--text-primary); color: var(--bg); border-color: var(--text-primary); }
+.range-row { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; }
+.range-row label { font-size: 0.65rem; color: var(--text-secondary); width: 24px; }
+.range-row input[type=range] { flex: 1; accent-color: var(--text-primary); }
+.range-row span { font-size: 0.7rem; color: var(--text-secondary); width: 36px; text-align: right; }
+.clear-btn {
+  width: 100%; padding: 0.4rem; border: 1px solid var(--border);
+  background: none; font-family: var(--font-body); font-size: 0.72rem;
+  color: var(--text-secondary); cursor: pointer; transition: all 0.12s; margin-top: 0.25rem;
+}
+.clear-btn:hover { color: var(--text-primary); border-color: var(--text-primary); }
+
+/* ── content ── */
+#content { flex: 1; overflow: hidden; display: flex; }
+
+/* ── cards ── */
+#cards-view { flex: 1; overflow-y: auto; padding: 1.25rem; display: none; }
+#cards-view.active { display: block; }
+#cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px,1fr)); gap: 1px; }
+
+.coffee-card {
+  background: var(--bg); border: 1px solid var(--border);
+  padding: 1rem 1.1rem; cursor: pointer;
+  transition: background 0.15s; position: relative;
+}
+.coffee-card:hover { background: var(--surface); }
+.coffee-card.selected { background: var(--surface); outline: 1px solid var(--text-primary); outline-offset: -1px; }
+
+.card-producer { font-family: var(--font-display); font-size: 0.85rem; font-weight: 600; margin-bottom: 0.1rem; }
+.card-farm { font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 0.6rem; }
+.card-meta { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; flex-wrap: wrap; }
+.card-country { font-size: 0.7rem; color: var(--text-secondary); }
+.process-tag {
+  font-size: 0.62rem; letter-spacing: 0.08em; text-transform: uppercase;
+  padding: 0.1rem 0.45rem; border: 1px solid var(--border-strong);
+  color: var(--text-secondary); font-weight: 500;
+}
+.process-tag.WASHED { border-color: #1186c155; color: #1186c1; }
+.process-tag.NATURAL { border-color: #c8780055; color: #a86500; }
+.process-tag.HONEY { border-color: #d4700055; color: #b05a00; }
+.process-tag.ANAEROBIC { border-color: #7c3aed55; color: #6d28d9; }
+
+.alt-bar-wrap { height: 2px; background: var(--border); margin-bottom: 0.75rem; }
+.alt-bar { height: 100%; background: var(--text-primary); }
+
+.note-tags { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.note-tag {
+  font-size: 0.68rem; color: var(--text-secondary);
+  padding: 0.1rem 0.5rem; background: var(--surface); border: 1px solid var(--border);
+}
+.note-tag.hl { background: var(--accent); color: white; border-color: var(--accent); }
+
+/* ── detail panel ── */
+#detail-panel {
+  width: 310px; flex-shrink: 0; border-left: 1px solid var(--border);
+  background: var(--bg); overflow-y: auto; padding: 1.5rem;
+  display: none;
+}
+#detail-panel.open { display: block; }
+.detail-close {
+  float: right; background: none; border: none; cursor: pointer;
+  color: var(--text-secondary); font-size: 1rem; line-height: 1;
+}
+.detail-close:hover { color: var(--text-primary); }
+.detail-producer {
+  font-family: var(--font-display); font-size: 1.1rem; font-weight: 600;
+  letter-spacing: -0.01em; margin-bottom: 0.15rem; padding-right: 1.5rem;
+}
+.detail-sub { font-size: 0.78rem; color: var(--text-secondary); margin-bottom: 1.5rem; }
+.detail-section { margin-bottom: 1.25rem; }
+.detail-section-label {
+  font-size: 0.62rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--text-secondary); margin-bottom: 0.5rem; display: block;
+}
+.detail-description { font-size: 0.82rem; color: var(--text-accent); line-height: 1.7; }
+.detail-row {
+  display: flex; justify-content: space-between; font-size: 0.76rem;
+  padding: 0.4rem 0; border-bottom: 1px solid var(--border); gap: 1rem;
+}
+.detail-row-label { color: var(--text-secondary); flex-shrink: 0; }
+.detail-row-val { color: var(--text-primary); text-align: right; font-weight: 500; }
+.price-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.5rem; }
+.price-cell { padding: 0.6rem; background: var(--surface); text-align: center; }
+.price-label { font-size: 0.6rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 0.25rem; }
+.price-val { font-family: var(--font-display); font-size: 0.9rem; font-weight: 600; }
+.detail-link {
+  display: inline-block; margin-top: 1rem; font-size: 0.72rem;
+  color: var(--accent); letter-spacing: 0.03em;
+}
+.detail-link:hover { text-decoration: underline; }
+
+/* ── tendencies ── */
+#tendencies-view { flex: 1; overflow-y: auto; padding: 1.5rem; display: none; }
+#tendencies-view.active { display: block; }
+.tend-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px,1fr)); gap: 1.25rem; }
+.tend-card { background: var(--surface); padding: 1.25rem; }
+.tend-title { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 1rem; }
+.note-bar-row { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.4rem; }
+.note-bar-label { font-size: 0.72rem; color: var(--text-secondary); width: 140px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+.note-bar-track { flex: 1; height: 14px; background: var(--bg); cursor: pointer; }
+.note-bar-fill { height: 100%; background: var(--text-primary); transition: width 0.4s var(--ease-out); }
+.note-bar-count { font-size: 0.68rem; color: var(--text-secondary); width: 18px; text-align: right; }
+
+/* ── note explorer ── */
+#notes-view { flex: 1; overflow: hidden; display: none; }
+#notes-view.active { display: flex; }
+#notes-cloud-panel {
+  width: 240px; flex-shrink: 0; border-right: 1px solid var(--border);
+  overflow-y: auto; padding: 1.25rem 1rem;
+}
+#notes-cloud-panel .panel-label {
+  font-size: 0.62rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--text-secondary); margin-bottom: 0.75rem; display: block;
+}
+#notes-cloud { display: flex; flex-wrap: wrap; gap: 0.35rem; align-content: flex-start; }
+.note-cloud-tag {
+  font-family: var(--font-body); padding: 0.2rem 0.55rem;
+  border: 1px solid var(--border); background: var(--bg);
+  cursor: pointer; transition: all 0.12s; color: var(--text-secondary);
+}
+.note-cloud-tag:hover { border-color: var(--text-primary); color: var(--text-primary); }
+.note-cloud-tag.selected { background: var(--text-primary); color: var(--bg); border-color: var(--text-primary); }
+#notes-results-panel { flex: 1; overflow-y: auto; padding: 1.25rem; }
+#notes-results-header { font-size: 0.72rem; color: var(--text-secondary); margin-bottom: 1rem; }
+#note-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px,1fr)); gap: 1px; }
+
+/* ── stats ── */
+#stats-view { flex: 1; overflow-y: auto; padding: 1.5rem; display: none; }
+#stats-view.active { display: block; }
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px,1fr)); gap: 1.25rem; }
+.stat-card { background: var(--surface); padding: 1.25rem; }
+.stat-card-title { font-size: 0.65rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 1rem; }
+.chart-wrap { position: relative; width: 100%; }
+
+.empty { padding: 4rem; text-align: center; font-size: 0.82rem; color: var(--text-secondary); }
+
+#filter-toggle { display: none; }
+
+/* ── mobile ── */
+@media (max-width: 768px) {
+
+  #topbar { padding: 0 1rem; gap: 0.75rem; height: 44px; }
+  #topbar .result-count { display: none; }
+  #topbar .views { gap: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .view-btn { padding: 0.3rem 0.7rem; font-size: 0.7rem; flex-shrink: 0; }
+
+  #sidebar {
+    position: fixed; top: 44px; left: 0; bottom: 0; z-index: 50;
+    width: 85vw; max-width: 300px;
+    transform: translateX(-100%); transition: transform 0.25s var(--ease-out);
+    box-shadow: 4px 0 20px rgba(0,0,0,0.1);
+  }
+  #sidebar.open { transform: translateX(0); }
+  #sidebar-overlay {
+    display: none; position: fixed; inset: 0; z-index: 49;
+    background: rgba(0,0,0,0.3); top: 44px;
+  }
+  #sidebar-overlay.open { display: block; }
+  #filter-toggle {
+    display: flex; align-items: center; gap: 0.3rem;
+    padding: 0.3rem 0.7rem; border: 1px solid var(--border);
+    background: none; font-family: var(--font-body); font-size: 0.7rem;
+    cursor: pointer; color: var(--text-secondary);
+  }
+  #filter-toggle.has-filters { 
+    background: var(--text-primary); color: var(--bg); border-color: var(--text-primary);
+  }
+
+  #main { flex-direction: column; }
+  #content { flex: 1; overflow: hidden; display: flex; flex-direction: column; }
+
+  #cards-view { padding: 0.75rem; }
+  #cards-grid { grid-template-columns: 1fr 1fr; gap: 1px; }
+
+  #detail-panel {
+    position: fixed; inset: 0; top: auto; left: 0; right: 0;
+    width: 100%; height: 75vh; z-index: 60;
+    border-left: none; border-top: 1px solid var(--border);
+    border-radius: 12px 12px 0 0;
+    transform: translateY(100%); transition: transform 0.3s var(--ease-out);
+    box-shadow: 0 -4px 30px rgba(0,0,0,0.1);
+  }
+  #detail-panel.open { display: block; transform: translateY(0); }
+
+  #notes-view { flex-direction: column; }
+  #notes-cloud-panel {
+    width: 100%; border-right: none; border-bottom: 1px solid var(--border);
+    max-height: 180px; padding: 0.75rem;
+  }
+  #notes-results-panel { padding: 0.75rem; }
+  #note-results { grid-template-columns: 1fr; }
+
+  .tend-grid { grid-template-columns: 1fr; }
+  .note-bar-label { width: 100px; }
+
+  .stats-grid { grid-template-columns: 1fr; }
+
+  #drop-zone { padding: 2rem; }
+}
+
+@media (max-width: 400px) {
+  #cards-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<div id="drop-screen">
+  <div id="drop-zone">
+    <h1>Coffee Archive</h1>
+    <p id="drop-msg">Loading data...</p>
+    <label class="btn" id="file-label" for="file-input" style="display:none">Choose file</label>
+    <input type="file" id="file-input" accept=".json" multiple>
+    <p class="hint" id="drop-hint" style="display:none">Data stays local</p>
+  </div>
+</div>
+
+<div id="app">
+  <div id="topbar">
+    <span class="wordmark">Coffee Archive</span>
+    <button id="filter-toggle" onclick="toggleSidebar()">Filter</button>
+    <span class="result-count" id="topbar-stats"></span>
+    <div class="views">
+      <button class="view-btn active" data-view="cards">Browse</button>
+      <button class="view-btn" data-view="tendencies">Tendencies</button>
+      <button class="view-btn" data-view="notes">Notes</button>
+      <button class="view-btn" data-view="stats">Stats</button>
+    </div>
+  </div>
+
+  <div id="main">
+    <div id="sidebar-overlay" onclick="toggleSidebar()"></div>
+    <div id="sidebar">
+      <div class="filter-section">
+        <span class="filter-label">Roaster</span>
+        <div class="filter-chips" id="roaster-chips"></div>
+      </div>
+      <div class="filter-section">
+        <span class="filter-label">Country</span>
+        <div class="filter-chips" id="country-chips"></div>
+      </div>
+      <div class="filter-section">
+        <span class="filter-label">Process</span>
+        <div class="filter-chips" id="process-chips"></div>
+      </div>
+      <div class="filter-section">
+        <span class="filter-label">Varietal</span>
+        <div class="filter-chips" id="varietal-chips"></div>
+      </div>
+      <div class="filter-section">
+        <span class="filter-label">Altitude (masl)</span>
+        <div class="range-row">
+          <label>Min</label>
+          <input type="range" id="alt-min" min="0" max="4000" step="50" value="0">
+          <span id="alt-min-val">0</span>
+        </div>
+        <div class="range-row">
+          <label>Max</label>
+          <input type="range" id="alt-max" min="0" max="4000" step="50" value="4000">
+          <span id="alt-max-val">4000</span>
+        </div>
+      </div>
+      <div class="filter-section">
+        <span class="filter-label">Harvest year</span>
+        <div class="filter-chips" id="year-chips"></div>
+      </div>
+      <button class="clear-btn" id="clear-btn">Clear filters</button>
+    </div>
+
+    <div id="content">
+      <div id="cards-view" class="active"></div>
+      <div id="tendencies-view"></div>
+      <div id="notes-view"></div>
+      <div id="stats-view"></div>
+    </div>
+
+    <div id="detail-panel">
+      <button class="detail-close" id="detail-close">✕</button>
+      <div id="detail-content"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+let allData = [], filters = { roasters:[], countries:[], processes:[], varietals:[], years:[], altMin:0, altMax:4000 };
+let selectedCoffee = null, currentView = 'cards', selectedNote = null;
+let charts = {};
+
+// ── load file──
+window.addEventListener('load', autoFetch);
+
+document.getElementById('drop-zone').addEventListener('dragover', e => { e.preventDefault(); e.currentTarget.classList.add('over'); });
+document.getElementById('drop-zone').addEventListener('dragleave', e => e.currentTarget.classList.remove('over'));
+document.getElementById('drop-zone').addEventListener('drop', e => { e.preventDefault(); e.currentTarget.classList.remove('over'); if(e.dataTransfer.files.length) loadFiles(Array.from(e.dataTransfer.files)); });
+document.getElementById('file-input').addEventListener('change', e => { if(e.target.files.length) loadFiles(Array.from(e.target.files)); });
+
+// ── auto fetch on load ──
+async function autoFetch() {
+  try {
+    const res = await fetch('all_coffees.json');
+    if (!res.ok) throw new Error('not found');
+    const data = await res.json();
+    allData = data.filter(d => !d.error);
+    document.getElementById('drop-screen').style.display = 'none';
+    document.getElementById('app').classList.add('visible');
+    init();
+  } catch(e) {
+    document.getElementById('drop-msg').textContent = 'Drop one or more .json files here';
+    document.getElementById('file-label').style.display = 'inline-block';
+    document.getElementById('drop-hint').style.display = 'block';
+    document.getElementById('drop-zone').style.cursor = 'pointer';
+  }
+}
+
+function loadFiles(files) {
+  const promises = files.map(file => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const records = JSON.parse(e.target.result);
+        resolve(Array.isArray(records) ? records : []);
+      } catch(err) { reject(err); }
+    };
+    reader.readAsText(file);
+  }));
+
+  Promise.all(promises)
+    .then(results => {
+      allData = results.flat().filter(d => !d.error);
+      document.getElementById('drop-screen').style.display = 'none';
+      document.getElementById('app').classList.add('visible');
+      init();
+    })
+    .catch(err => alert('Could not parse JSON: ' + err.message));
+}
+
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('sidebar-overlay').classList.toggle('open');
+}
+
+function updateFilterToggle() {
+  const btn = document.getElementById('filter-toggle');
+  if (!btn) return;
+  const hasFilters = filters.roasters.length || filters.countries.length || 
+    filters.processes.length || filters.varietals.length || filters.years.length;
+  btn.classList.toggle('has-filters', hasFilters);
+  btn.textContent = hasFilters ? 'Filter ●' : 'Filter';
+}
+
+function init() {
+  buildSidebar();
+  setupEvents();
+  render();
+}
+
+// ── filter ──
+function getFiltered() {
+  return allData.filter(d => {
+    if (filters.roasters.length && !filters.roasters.includes(d.roaster)) return false;
+    if (filters.countries.length && !filters.countries.includes(d.country)) return false;
+    if (filters.processes.length && !filters.processes.includes(d.process)) return false;
+    if (filters.varietals.length && !filters.varietals.includes(d.varietal)) return false;
+    if (filters.years.length) {
+      const yr = extractYear(d.harvest || d.published_at || '');
+      if (!filters.years.includes(String(yr))) return false;
+    }
+    if (d.altitude_min && d.altitude_min < filters.altMin) return false;
+    if (d.altitude_max && d.altitude_max > filters.altMax) return false;
+    return true;
+  });
+}
+
+function extractYear(s) {
+  const m = (s||'').match(/\b(20\d{2})\b/);
+  return m ? parseInt(m[1]) : null;
+}
+
+// ── sidebar ──
+function buildSidebar() {
+  const uniq = (key) => [...new Set(allData.map(d => d[key]).filter(Boolean))].sort();
+  const years = [...new Set(allData.map(d => extractYear(d.harvest || d.published_at || '')).filter(Boolean))].sort((a,b)=>b-a).map(String);
+
+  buildChips('roaster-chips', uniq('roaster'), 'roasters');
+  buildChips('country-chips', uniq('country'), 'countries');
+  buildChips('process-chips', uniq('process'), 'processes');
+  buildChips('varietal-chips', uniq('varietal'), 'varietals');
+  buildChips('year-chips', years, 'years');
+}
+
+function closeSidebarOnMobile() {
+  if (window.innerWidth <= 768) {
+    document.getElementById('sidebar').classList.remove('open');
+    document.getElementById('sidebar-overlay').classList.remove('open');
+  }
+}
+
+function buildChips(id, values, key) {
+  const el = document.getElementById(id);
+  el.innerHTML = '';
+  values.forEach(v => {
+    const c = document.createElement('button');
+    c.className = 'chip'; c.textContent = v;
+    c.onclick = () => {
+      filters[key] = filters[key].includes(v) ? filters[key].filter(x=>x!==v) : [...filters[key], v];
+      c.classList.toggle('active', filters[key].includes(v));
+      render();
+    };
+    el.appendChild(c);
+  });
+}
+
+function setupEvents() {
+  document.getElementById('alt-min').addEventListener('input', e => {
+    filters.altMin = +e.target.value;
+    document.getElementById('alt-min-val').textContent = e.target.value;
+    render();
+  });
+  document.getElementById('alt-max').addEventListener('input', e => {
+    filters.altMax = +e.target.value;
+    document.getElementById('alt-max-val').textContent = e.target.value;
+    render();
+  });
+  document.getElementById('clear-btn').addEventListener('click', () => {
+    filters = { roasters:[], countries:[], processes:[], varietals:[], years:[], altMin:0, altMax:4000 };
+    document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    document.getElementById('alt-min').value = 0; document.getElementById('alt-min-val').textContent = 0;
+    document.getElementById('alt-max').value = 4000; document.getElementById('alt-max-val').textContent = 4000;
+    render();
+  });
+  document.getElementById('detail-close').addEventListener('click', () => {
+    document.getElementById('detail-panel').classList.remove('open');
+    document.querySelectorAll('.coffee-card').forEach(c => c.classList.remove('selected'));
+    selectedCoffee = null;
+  });
+  document.querySelectorAll('.view-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      currentView = btn.dataset.view;
+      document.querySelectorAll('.view-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      render();
+    });
+  });
+}
+
+// ── render ──
+function render() {
+  const filtered = getFiltered();
+  document.getElementById('topbar-stats').textContent = `${filtered.length} / ${allData.length}`;
+  updateFilterToggle();
+  ['cards','tendencies','notes','stats'].forEach(v => {
+    document.getElementById(v+'-view').classList.toggle('active', v === currentView);
+  });
+  if (currentView === 'cards') renderCards(filtered);
+  if (currentView === 'tendencies') renderTendencies(filtered);
+  if (currentView === 'notes') renderNotes(filtered);
+  if (currentView === 'stats') renderStats(filtered);
+}
+
+// ── process class ──
+function getProcessClass(process) {
+  if (!process) return '';
+  const p = process.toLowerCase();
+  if (p.includes('anaerobic') || p.includes('ferment') || p.includes('thermal')) return 'ANAEROBIC';
+  if (p.includes('honey')) return 'HONEY';
+  if (p.includes('natural')) return 'NATURAL';
+  if (p.includes('washed') || p.includes('wet')) return 'WASHED';
+  return '';
+}
+
+// ── cards ──
+function renderCards(filtered) {
+  const grid = document.getElementById('cards-view');
+  if (!filtered.length) { grid.innerHTML = '<div class="empty">No coffees match these filters.</div>'; return; }
+  grid.innerHTML = '<div id="cards-grid"></div>';
+  const g = document.getElementById('cards-grid');
+  filtered.forEach(d => {
+    const card = document.createElement('div');
+    card.className = 'coffee-card' + (selectedCoffee?.handle === d.handle ? ' selected' : '');
+    const altPct = d.altitude_min ? Math.min(100, ((d.altitude_min - 0) / (4000 - 0) * 100)).toFixed(1) : 0;
+    const proc = d.process || '';
+    const procClass = getProcessClass(proc);
+    const notes = (d.tasting_notes || []).slice(0, 5);
+    const extra = (d.tasting_notes || []).length - 5;
+    card.innerHTML = `
+      <div class="card-producer">${d.producer || d.farm || d.title || '—'}</div>
+      ${d.farm && d.producer ? `<div class="card-farm">${d.farm}</div>` : '<div class="card-farm" style="height:1.1rem"></div>'}
+      <div class="card-meta">
+        <span class="card-country">${d.country || ''}</span>
+        ${d.altitude_min ? `<span class="card-country">· ${d.altitude_min}m</span>` : ''}
+        ${d.varietal ? `<span class="card-country">· ${d.varietal}</span>` : ''}
+        ${proc ? `<span class="process-tag ${procClass}">${proc}</span>` : ''}
+      </div>
+      <div class="alt-bar-wrap"><div class="alt-bar" style="width:${altPct}%"></div></div>
+      <div class="note-tags">
+        ${notes.map(n => `<span class="note-tag ${selectedNote && n.includes(selectedNote) ? 'hl' : ''}">${n}</span>`).join('')}
+        ${extra > 0 ? `<span class="note-tag">+${extra}</span>` : ''}
+      </div>`;
+    card.addEventListener('click', (e) => showDetail(d, card));
+    g.appendChild(card);
+  });
+}
+
+// ── detail ──
+function showDetail(d, cardEl) {
+  selectedCoffee = d;
+  document.querySelectorAll('.coffee-card').forEach(c => c.classList.remove('selected'));
+  if (cardEl) cardEl.classList.add('selected');
+  document.getElementById('detail-panel').classList.add('open');
+
+  const rows = [
+    ['Region', d.region],
+    ['Altitude', d.altitude_min ? `${d.altitude_min}${d.altitude_max && d.altitude_max !== d.altitude_min ? '–'+d.altitude_max : ''} masl` : null],
+    ['Varietal', d.varietal],
+    ['Process', d.process],
+    ['Harvest', d.harvest],
+  ].filter(([,v]) => v);
+
+  const p = d.pricing || {};
+  const hasPricing = p.farm_gate_usd_kg || p.fob_usd_kg || p.ddp_usd_kg;
+  const priceItems = [
+    ['Farm Gate', p.farm_gate_usd_kg],
+    ['FOB', p.fob_usd_kg],
+    ['DDP', p.ddp_usd_kg],
+  ].filter(([,v]) => v);
+
+  document.getElementById('detail-content').innerHTML = `
+    <div class="detail-producer">${d.producer || d.farm || d.title || '—'}</div>
+    <div class="detail-sub">${[d.farm && d.producer ? d.farm : null, d.country, d.year].filter(Boolean).join(' · ')}</div>
+
+    ${d.description_raw ? `
+    <div class="detail-section">
+      <span class="detail-section-label">Description</span>
+      <div class="detail-description">${d.description_raw}</div>
+    </div>` : ''}
+
+    <div class="detail-section">
+      ${rows.map(([l,v]) => `
+        <div class="detail-row">
+          <span class="detail-row-label">${l}</span>
+          <span class="detail-row-val">${v}</span>
+        </div>`).join('')}
+      ${d.processing_detail ? `
+        <div class="detail-row" style="flex-direction:column;gap:0.25rem;">
+          <span class="detail-row-label">Processing</span>
+          <span style="font-size:0.73rem;color:var(--text-secondary);line-height:1.6;">${d.processing_detail}</span>
+        </div>` : ''}
+    </div>
+
+    ${hasPricing ? `
+    <div class="detail-section">
+      <span class="detail-section-label">Pricing (USD / kg)</span>
+      <div class="price-grid">
+        ${priceItems.map(([l,v]) => `
+          <div class="price-cell">
+            <div class="price-label">${l}</div>
+            <div class="price-val">$${v.toFixed(2)}</div>
+          </div>`).join('')}
+      </div>
+      ${p.farm_gate_local ? `<div style="font-size:0.68rem;color:var(--text-secondary);margin-top:0.5rem;">Local: ${p.farm_gate_local}</div>` : ''}
+    </div>` : ''}
+
+    ${d.url ? `<a class="detail-link" href="${d.url}" target="_blank">View source →</a>` : ''}
+  `;
+}
+
+// ── tendencies ──
+function topNotes(coffees, n=15) {
+  const counts = {};
+  coffees.forEach(c => (c.tasting_notes||[]).forEach(note => { counts[note]=(counts[note]||0)+1; }));
+  return Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,n);
+}
+
+function renderTendencies(filtered) {
+  const el = document.getElementById('tendencies-view');
+  if (!filtered.length) { el.innerHTML = '<div class="empty">No coffees match.</div>'; return; }
+  el.innerHTML = '<div class="tend-grid" id="tend-grid"></div>';
+  const grid = document.getElementById('tend-grid');
+
+  addNoteChart(grid, `All (${filtered.length})`, topNotes(filtered, 20), filtered.length);
+
+  const byCountry = {};
+  filtered.forEach(d => { if(d.country) { byCountry[d.country]=byCountry[d.country]||[]; byCountry[d.country].push(d); } });
+  Object.entries(byCountry).sort((a,b)=>b[1].length-a[1].length).slice(0,5).forEach(([country, coffees]) => {
+    addNoteChart(grid, `${country} (${coffees.length})`, topNotes(coffees, 12), coffees.length);
+  });
+}
+
+function addNoteChart(container, title, notes, total) {
+  const card = document.createElement('div');
+  card.className = 'tend-card';
+  const max = notes[0]?.[1] || 1;
+  card.innerHTML = `<div class="tend-title">${title}</div>` +
+    notes.map(([note, count]) => `
+      <div class="note-bar-row">
+        <div class="note-bar-label" title="${note}">${note}</div>
+        <div class="note-bar-track" onclick="jumpToNote('${note.replace(/'/g,"\\'")}')">
+          <div class="note-bar-fill" style="width:${(count/max*100).toFixed(1)}%"></div>
+        </div>
+        <div class="note-bar-count">${count}</div>
+      </div>`).join('');
+  container.appendChild(card);
+}
+
+function jumpToNote(note) {
+  selectedNote = note;
+  currentView = 'notes';
+  document.querySelectorAll('.view-btn').forEach(b => b.classList.remove('active'));
+  document.querySelector('[data-view="notes"]').classList.add('active');
+  render();
+}
+
+// ── notes ──
+function renderNotes(filtered) {
+  const counts = {};
+  filtered.forEach(c => (c.tasting_notes||[]).forEach(n => { counts[n]=(counts[n]||0)+1; }));
+  const sorted = Object.entries(counts).sort((a,b)=>b[1]-a[1]);
+
+  const el = document.getElementById('notes-view');
+  el.innerHTML = `
+    <div id="notes-cloud-panel">
+      <span class="panel-label">Tasting notes</span>
+      <div id="notes-cloud"></div>
+    </div>
+    <div id="notes-results-panel">
+      <div id="notes-results-header"></div>
+      <div id="note-results"></div>
+    </div>`;
+
+  // Build note list
+  const cloud = document.getElementById('notes-cloud');
+  sorted.forEach(([note, count]) => {
+    const tag = document.createElement('button');
+    tag.className = 'note-cloud-tag' + (selectedNote === note ? ' selected' : '');
+    tag.textContent = note;
+    tag.onclick = () => { selectedNote = selectedNote === note ? null : note; renderNotes(filtered); };
+    cloud.appendChild(tag);
+  });
+
+  // Results panel
+  const header = document.getElementById('notes-results-header');
+  const results = document.getElementById('note-results');
+
+  if (!selectedNote) {
+    header.textContent = `${sorted.length} unique notes across ${filtered.length} coffees`;
+    results.innerHTML = '<div class="empty" style="padding:2rem 0;text-align:left">Select a note to see all coffees that share it</div>';
+    return;
+  }
+
+  const matching = filtered.filter(d => (d.tasting_notes||[]).some(n => n.includes(selectedNote) || selectedNote.includes(n)));
+  header.textContent = `${matching.length} coffees with "${selectedNote}"`;
+
+  matching.forEach(d => {
+    const card = document.createElement('div');
+    card.className = 'coffee-card';
+    card.innerHTML = `
+      <div class="card-producer">${d.producer || d.farm || d.title || '—'}</div>
+      <div class="card-farm">${d.country || ''} · ${d.varietal || ''}</div>
+      <div class="note-tags" style="margin-top:0.5rem;">
+        ${(d.tasting_notes||[]).map(n => `<span class="note-tag ${n.includes(selectedNote)||selectedNote.includes(n)?'hl':''}">${n}</span>`).join('')}
+      </div>`;
+    card.addEventListener('click', () => showDetail(d, card));
+    results.appendChild(card);
+  });
+}
+
+// ── stats ──
+function renderStats(filtered) {
+  const el = document.getElementById('stats-view');
+  el.innerHTML = '<div class="stats-grid" id="stats-grid"></div>';
+  const grid = document.getElementById('stats-grid');
+
+  Object.values(charts).forEach(c => { try { c.destroy(); } catch(e){} });
+  charts = {};
+
+  const byCountry = {};
+  filtered.forEach(d => { if(d.country) byCountry[d.country]=(byCountry[d.country]||0)+1; });
+  const countrySorted = Object.entries(byCountry).sort((a,b)=>b[1]-a[1]).slice(0,10);
+  addChart(grid, 'Coffees by country', 280, canvas => {
+    charts.country = new Chart(canvas, { type:'bar', data:{ labels:countrySorted.map(([c])=>c), datasets:[{data:countrySorted.map(([,n])=>n), backgroundColor:'#00000088', borderRadius:0}] }, options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{x:{ticks:{font:{size:11,family:'DM Sans'}}},y:{ticks:{stepSize:1}}}}});
+  });
+
+  const byProcess = {};
+  filtered.forEach(d => { if(d.process) byProcess[d.process]=(byProcess[d.process]||0)+1; });
+  const procColors = { WASHED:'#1186c1', NATURAL:'#a86500', HONEY:'#b05a00', ANAEROBIC:'#6d28d9' };
+  const procEntries = Object.entries(byProcess);
+  addChart(grid, 'Process breakdown', 220, canvas => {
+    charts.process = new Chart(canvas, { type:'doughnut', data:{ labels:procEntries.map(([p])=>p), datasets:[{data:procEntries.map(([,n])=>n), backgroundColor:procEntries.map(([p])=>procColors[p]||'#888'), borderWidth:2, borderColor:'#ebebeb'}]}, options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{position:'right',labels:{font:{size:11,family:'DM Sans'}}}}}});
+  });
+
+  const altBuckets = {'< 1400':0,'1400–1600':0,'1600–1800':0,'1800–2000':0,'2000–2200':0,'> 2200':0};
+  filtered.forEach(d => {
+    const a = d.altitude_min; if(!a) return;
+    if(a<1400) altBuckets['< 1400']++;
+    else if(a<1600) altBuckets['1400–1600']++;
+    else if(a<1800) altBuckets['1600–1800']++;
+    else if(a<2000) altBuckets['1800–2000']++;
+    else if(a<2200) altBuckets['2000–2200']++;
+    else altBuckets['> 2200']++;
+  });
+  addChart(grid, 'Altitude distribution', 220, canvas => {
+    charts.alt = new Chart(canvas, { type:'bar', data:{ labels:Object.keys(altBuckets), datasets:[{data:Object.values(altBuckets), backgroundColor:'#00000044', borderRadius:0}]}, options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{x:{ticks:{font:{size:10,family:'DM Sans'}}},y:{ticks:{stepSize:1}}}}});
+  });
+
+  const byYear = {};
+  filtered.forEach(d => { const yr=extractYear(d.harvest||d.published_at||''); if(yr) byYear[yr]=(byYear[yr]||0)+1; });
+  const yearSorted = Object.entries(byYear).sort((a,b)=>a[0]-b[0]);
+  addChart(grid, 'Coffees by harvest year', 220, canvas => {
+    charts.year = new Chart(canvas, { type:'line', data:{ labels:yearSorted.map(([y])=>y), datasets:[{data:yearSorted.map(([,n])=>n), borderColor:'#000', backgroundColor:'#00000010', fill:true, tension:0.3, pointRadius:3, borderWidth:1.5}]}, options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{x:{ticks:{font:{size:11,family:'DM Sans'}}}}}});
+  });
+
+  const priceByCountry = {};
+  filtered.forEach(d => {
+    if(d.country && d.pricing?.farm_gate_usd_kg) {
+      priceByCountry[d.country]=priceByCountry[d.country]||[];
+      priceByCountry[d.country].push(d.pricing.farm_gate_usd_kg);
+    }
+  });
+  const avgPrices = Object.entries(priceByCountry).map(([c,ps])=>[c,ps.reduce((a,b)=>a+b,0)/ps.length]).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  if(avgPrices.length) {
+    addChart(grid, 'Avg farm gate price by country (USD/kg)', 260, canvas => {
+      charts.price = new Chart(canvas, { type:'bar', data:{ labels:avgPrices.map(([c])=>c), datasets:[{data:avgPrices.map(([,p])=>+p.toFixed(2)), backgroundColor:'#1186c166', borderRadius:0}]}, options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{x:{ticks:{font:{size:11,family:'DM Sans'}}},y:{ticks:{callback:v=>'$'+v}}}}});
+    });
+  }
+}
+
+function addChart(grid, title, height, fn) {
+  const card = document.createElement('div');
+  card.className = 'stat-card';
+  card.innerHTML = `<div class="stat-card-title">${title}</div><div class="chart-wrap" style="height:${height}px"><canvas></canvas></div>`;
+  grid.appendChild(card);
+  fn(card.querySelector('canvas'));
+}
+</script>
+</body>
+</html>
